@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Python 写経道場</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="exercises.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg0:#121212;--bg1:#1e1e1e;--bg2:#252526;--bg3:#2d2d2d;--bg4:#3a3a3a;
+  --border:#3e3e3e;--border-light:#555;
+  --text:#cccccc;--text-dim:#858585;--text-faint:#5a5a5a;
+  --accent:#007acc;--accent2:#1a8cd8;
+  --green:#4ec9b0;--red:#f44747;--yellow:#cca700;--orange:#ce9178;--purple:#c586c0;
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg1);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Titlebar ── */
+.titlebar{background:var(--bg0);border-bottom:1px solid var(--border);padding:6px 16px;display:flex;align-items:center;justify-content:space-between;height:36px}
+.titlebar-left{display:flex;align-items:center;gap:12px}
+.dots{display:flex;gap:6px}.dots span{width:12px;height:12px;border-radius:50%}
+.dots .r{background:#ff5f57}.dots .y{background:#febc2e}.dots .g{background:#28c840}
+.titlebar-title{font-size:13px;color:var(--text-dim);font-weight:500}
+.titlebar-right{font-size:12px;color:var(--text-dim);display:flex;align-items:center;gap:12px}
+
+/* ── Sidebar ── */
+.app-body{flex:1;display:flex;overflow:hidden}
+.sidebar{width:260px;background:var(--bg0);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.sidebar-header{padding:12px 14px 8px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text-dim);font-weight:600}
+.sidebar-filter{padding:0 10px 8px;display:flex;gap:4px;flex-wrap:wrap}
+.filter-btn{padding:2px 8px;font-size:11px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--text-dim);cursor:pointer;transition:.15s}
+.filter-btn:hover{border-color:var(--text-dim)}
+.filter-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.sidebar-list{flex:1;overflow-y:auto;padding:0 6px}
+.sidebar-item{padding:7px 10px;font-size:13px;cursor:pointer;border-radius:4px;margin-bottom:2px;display:flex;align-items:center;gap:8px;transition:.1s;color:var(--text-dim)}
+.sidebar-item:hover{background:var(--bg3);color:var(--text)}
+.sidebar-item.active{background:rgba(0,122,204,.15);color:var(--accent2)}
+.sidebar-item .icon{width:18px;text-align:center;font-size:14px;flex-shrink:0}
+.sidebar-item .info{flex:1;min-width:0}
+.sidebar-item .item-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-item .item-meta{font-size:10px;color:var(--text-faint);margin-top:1px}
+.badge{font-size:9px;padding:1px 5px;border-radius:3px;font-weight:600}
+.badge.easy{background:rgba(78,201,176,.15);color:var(--green)}
+.badge.medium{background:rgba(204,167,0,.15);color:var(--yellow)}
+.badge.hard{background:rgba(244,71,71,.15);color:var(--red)}
+.sidebar-stats{padding:10px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--text-dim);display:flex;justify-content:space-between}
+
+/* ── Main Content ── */
+.content{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Phase Bar ── */
+.phase-bar{background:var(--bg2);border-bottom:1px solid var(--border);padding:6px 16px;display:flex;align-items:center;gap:16px;font-size:13px;min-height:38px}
+.phase-step{display:flex;align-items:center;gap:6px;color:var(--text-dim);transition:.2s}
+.phase-step.active{color:var(--accent2);font-weight:600}
+.phase-step.done{color:var(--green)}
+.phase-num{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;border:1.5px solid var(--text-dim);transition:.2s}
+.phase-step.active .phase-num{border-color:var(--accent2);background:rgba(0,122,204,.15)}
+.phase-step.done .phase-num{border-color:var(--green);background:rgba(78,201,176,.15)}
+.phase-arrow{color:var(--text-faint);font-size:10px}
+
+/* ── Editor Area ── */
+.editor-area{flex:1;display:flex;overflow:hidden}
+.editor-area.hidden{display:none}
+.panel{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.panel+.panel{border-left:2px solid var(--border)}
+.panel-header{background:var(--bg2);border-bottom:1px solid var(--border);padding:5px 14px;font-size:12px;color:var(--text-dim);display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.panel-header .label{display:flex;align-items:center;gap:6px}
+.panel-body{flex:1;overflow:hidden;position:relative}
+.CodeMirror{height:100%!important;font-family:'JetBrains Mono','Fira Code','Cascadia Code','SF Mono','Menlo',monospace!important;font-size:13.5px!important;line-height:1.65!important}
+
+/* Toggle */
+.toggle-group{display:flex;align-items:center;gap:6px;font-size:11px}
+.toggle{width:32px;height:16px;border-radius:8px;background:var(--bg4);cursor:pointer;position:relative;transition:.2s;border:none}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-dim);transition:.2s}
+.toggle.on{background:var(--accent)}
+.toggle.on::after{left:18px;background:#fff}
+
+/* ── Typing Stats ── */
+.typing-stats{display:flex;gap:10px;font-size:11px;color:var(--text-dim)}
+
+/* ── Result Overlay ── */
+.result-overlay{display:none;position:absolute;inset:0;background:rgba(0,0,0,.88);z-index:100;justify-content:center;align-items:center;flex-direction:column;gap:16px}
+.result-overlay.show{display:flex}
+.result-icon{font-size:56px}
+.result-title{font-size:22px;font-weight:600}
+.result-accuracy{font-size:48px;font-weight:700;background:linear-gradient(135deg,var(--green),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.result-detail{font-size:13px;color:var(--text-dim);max-width:360px;text-align:center;line-height:1.6}
+.result-btns{display:flex;gap:10px;margin-top:4px}
+
+/* ── Buttons ── */
+.btn{padding:5px 14px;border:none;border-radius:4px;font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:.15s;font-family:inherit;white-space:nowrap}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent2)}
+.btn-secondary{background:var(--bg3);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--bg4)}
+.btn-success{background:rgba(78,201,176,.12);color:var(--green);border:1px solid rgba(78,201,176,.25)}
+.btn-success:hover{background:rgba(78,201,176,.22)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+
+/* ── Bottom Bar ── */
+.bottombar{background:var(--bg2);border-top:1px solid var(--border);padding:6px 16px;display:flex;align-items:center;justify-content:space-between;min-height:42px}
+.bottom-left{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--text-dim)}
+.bottom-right{display:flex;align-items:center;gap:8px}
+.progress-bar{width:100px;height:3px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;background:var(--accent);border-radius:2px;transition:width .3s}
+
+/* ── Study Mode ── */
+.study-area{display:none;flex:1;overflow:hidden}
+.study-area.show{display:flex}
+.study-left{flex:4;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.study-right{flex:5;border-left:2px solid var(--border);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.study-content{flex:1;overflow-y:auto;padding:20px 24px}
+
+/* Study Questions */
+.study-question{margin-bottom:24px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg2)}
+.sq-header{padding:12px 16px;background:var(--bg3);font-size:13px;font-weight:600;display:flex;align-items:flex-start;gap:8px}
+.sq-num{background:var(--accent);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:1px}
+.sq-body{padding:14px 16px}
+.sq-input{width:100%;min-height:80px;background:var(--bg1);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:inherit;font-size:13px;padding:10px 12px;resize:vertical;line-height:1.6;transition:border-color .2s}
+.sq-input:focus{outline:none;border-color:var(--accent)}
+.sq-input::placeholder{color:var(--text-faint)}
+.sq-actions{display:flex;align-items:center;gap:8px;margin-top:10px}
+.sq-answer{margin-top:12px;display:none;padding:14px 16px;background:var(--bg1);border-radius:6px;border-left:3px solid var(--green);font-size:13px;line-height:1.7}
+.sq-answer.show{display:block}
+.sq-answer-label{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--green);font-weight:600;margin-bottom:6px}
+.sq-status{font-size:11px;padding:2px 8px;border-radius:3px}
+.sq-status.answered{background:rgba(78,201,176,.12);color:var(--green)}
+.sq-status.skipped{background:rgba(204,167,0,.12);color:var(--yellow)}
+
+/* Study progress */
+.study-progress{padding:12px 16px;border-bottom:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text-dim)}
+.study-progress-bar{flex:1;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.study-progress-fill{height:100%;background:var(--green);border-radius:2px;transition:width .3s}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border-light)}
+
+/* ── Diff lines ── */
+.diff-container{overflow-y:auto;flex:1;font-family:'JetBrains Mono',monospace;font-size:13px}
+.diff-line{padding:1px 12px;line-height:1.65;white-space:pre;display:flex}
+.diff-line.correct{background:rgba(78,201,176,.06)}
+.diff-line.wrong{background:rgba(244,71,71,.08)}
+.diff-line.missing{background:rgba(204,167,0,.06)}
+.diff-lnum{width:40px;text-align:right;color:var(--text-faint);margin-right:12px;user-select:none;flex-shrink:0}
+.diff-content{flex:1;min-width:0}
+.diff-expected{color:var(--green)}
+.diff-actual{color:var(--red);text-decoration:line-through}
+</style>
+</head>
+<body>
+
+<!-- Titlebar -->
+<div class="titlebar">
+  <div class="titlebar-left">
+    <div class="dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <span class="titlebar-title">Python 写経道場</span>
+  </div>
+  <div class="titlebar-right">
+    <span id="globalProgress">0 / 0 完了</span>
+  </div>
+</div>
+
+<div class="app-body">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">問題一覧</div>
+    <div class="sidebar-filter" id="filterBar"></div>
+    <div class="sidebar-list" id="sidebarList"></div>
+    <div class="sidebar-stats">
+      <span id="statCompleted">完了: 0</span>
+      <span id="statTotal">全 0 問</span>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="content">
+    <!-- Phase Bar -->
+    <div class="phase-bar">
+      <div class="phase-step active" id="phase1"><span class="phase-num">1</span> 写経</div>
+      <span class="phase-arrow">&#9654;</span>
+      <div class="phase-step" id="phase2"><span class="phase-num">2</span> 判定</div>
+      <span class="phase-arrow">&#9654;</span>
+      <div class="phase-step" id="phase3"><span class="phase-num">3</span> 理解・定着</div>
+    </div>
+
+    <div style="flex:1;display:flex;flex-direction:column;overflow:hidden">
+      <!-- Phase 1 & 2: Editor -->
+      <div class="editor-area" id="editorArea">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="label">&#128214; お手本コード</span>
+            <div style="display:flex;align-items:center;gap:12px">
+              <div class="toggle-group">
+                <span>コメント表示</span>
+                <button class="toggle on" id="commentToggle" onclick="toggleComments()"></button>
+              </div>
+              <span id="originalMeta" style="font-size:11px"></span>
+            </div>
+          </div>
+          <div class="panel-body"><textarea id="originalEditor"></textarea></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <span class="label">&#9997;&#65039; 写経エリア</span>
+            <div class="typing-stats">
+              <span id="lineCount">行: 0</span>
+              <span id="charCount">文字: 0</span>
+              <span id="matchPercent">進捗: 0%</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <textarea id="userEditor"></textarea>
+            <div class="result-overlay" id="resultOverlay">
+              <div class="result-icon" id="resultIcon"></div>
+              <div class="result-title" id="resultTitle"></div>
+              <div class="result-accuracy" id="resultAccuracy"></div>
+              <div class="result-detail" id="resultDetail"></div>
+              <div class="result-btns">
+                <button class="btn btn-secondary" onclick="closeResult()">&#8635; もう一度</button>
+                <button class="btn btn-success" id="toStudyBtn" onclick="goToStudy()">理解・定着へ &#9654;</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 3: Study -->
+      <div class="study-area" id="studyArea">
+        <div class="study-left">
+          <div class="panel-header">
+            <span class="label">&#128214; コード（参照用）</span>
+          </div>
+          <div class="panel-body"><textarea id="studyCodeEditor"></textarea></div>
+        </div>
+        <div class="study-right">
+          <div class="panel-header">
+            <span class="label">&#128221; 自分の言葉で説明しよう</span>
+          </div>
+          <div class="study-progress" id="studyProgressBar">
+            <span id="studyProgressText">0 / 0 回答済み</span>
+            <div class="study-progress-bar"><div class="study-progress-fill" id="studyProgressFill"></div></div>
+          </div>
+          <div class="study-content" id="studyContent"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="bottombar">
+      <div class="bottom-left">
+        <span id="timerDisplay">&#9201; 00:00</span>
+        <span id="keystrokeDisplay">&#9000; 0</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <span id="progressText" style="font-size:11px">0%</span>
+        </div>
+      </div>
+      <div class="bottom-right">
+        <button class="btn btn-secondary" id="hintBtn" onclick="showHint()">&#128161; ヒント</button>
+        <button class="btn btn-secondary" id="resetBtn" onclick="resetExercise()">&#8635; リセット</button>
+        <button class="btn btn-primary" id="checkBtn" onclick="checkCode()">&#9989; 判定</button>
+        <button class="btn btn-secondary" id="backBtn" style="display:none" onclick="backToEditor()">&#9664; 写経に戻る</button>
+        <button class="btn btn-success" id="nextBtn" style="display:none" onclick="nextExercise()">次の問題 &#9654;</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+const exercises = window.exerciseData;
+let currentIdx = 0;
+let phase = 1;
+let originalCM, userCM, studyCM;
+let startTime = null, timerInterval = null, keystrokes = 0;
+let completed = new Set();
+let showComments = true;
+let currentFilter = 'all';
+// Persist user answers per exercise
+const userAnswers = {};
+
+// ── Categories ──
+function getCategories() {
+  const cats = new Set();
+  exercises.forEach(e => cats.add(e.category));
+  return ['all', ...cats];
+}
+
+// ── Init ──
+function init() {
+  originalCM = CodeMirror.fromTextArea(document.getElementById('originalEditor'), {
+    mode:'python',theme:'material-darker',lineNumbers:true,readOnly:true,cursorHeight:0
+  });
+  userCM = CodeMirror.fromTextArea(document.getElementById('userEditor'), {
+    mode:'python',theme:'material-darker',lineNumbers:true,indentUnit:4,tabSize:4,
+    indentWithTabs:false,
+    extraKeys:{Tab:cm=>cm.replaceSelection('    ','end')}
+  });
+  studyCM = CodeMirror.fromTextArea(document.getElementById('studyCodeEditor'), {
+    mode:'python',theme:'material-darker',lineNumbers:true,readOnly:true,cursorHeight:0
+  });
+  userCM.on('change', onInput);
+  userCM.on('keypress', ()=>{ keystrokes++; });
+
+  renderFilters();
+  renderSidebar();
+  loadExercise(0);
+}
+
+// ── Filters ──
+function renderFilters() {
+  const bar = document.getElementById('filterBar');
+  bar.innerHTML = getCategories().map(c =>
+    `<button class="filter-btn${c===currentFilter?' active':''}" onclick="setFilter('${c}')">${c==='all'?'ALL':c}</button>`
+  ).join('');
+}
+
+function setFilter(cat) {
+  currentFilter = cat;
+  renderFilters();
+  renderSidebar();
+}
+
+// ── Sidebar ──
+function renderSidebar() {
+  const list = document.getElementById('sidebarList');
+  const filtered = exercises.map((e,i)=>({...e,idx:i})).filter(e=>currentFilter==='all'||e.category===currentFilter);
+  list.innerHTML = filtered.map(e => {
+    const done = completed.has(e.idx);
+    const icon = done ? '&#9989;' : '&#128196;';
+    return `<div class="sidebar-item${e.idx===currentIdx?' active':''}" onclick="switchExercise(${e.idx})">
+      <span class="icon">${icon}</span>
+      <div class="info">
+        <div class="item-title">${e.title}</div>
+        <div class="item-meta">${e.category} <span class="badge ${e.difficulty}">${e.difficulty}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('statCompleted').textContent = `完了: ${completed.size}`;
+  document.getElementById('statTotal').textContent = `全 ${exercises.length} 問`;
+  document.getElementById('globalProgress').textContent = `${completed.size} / ${exercises.length} 完了`;
+}
+
+// ── Exercise Loading ──
+function switchExercise(idx) {
+  if (idx === currentIdx && phase === 1) return;
+  currentIdx = idx;
+  loadExercise(idx);
+}
+
+function loadExercise(idx) {
+  const ex = exercises[idx];
+  phase = 1;
+  updatePhase();
+  showComments = true;
+  document.getElementById('commentToggle').classList.add('on');
+
+  originalCM.setValue(ex.code);
+  userCM.setValue('');
+  userCM.setOption('readOnly', false);
+  studyCM.setValue(ex.code);
+
+  const lines = ex.code.split('\n').length;
+  document.getElementById('originalMeta').textContent = `${lines} lines | ${ex.source}`;
+
+  keystrokes = 0;
+  if (timerInterval) clearInterval(timerInterval);
+  startTime = null; timerInterval = null;
+  document.getElementById('timerDisplay').textContent = '\u23F1 00:00';
+  document.getElementById('keystrokeDisplay').textContent = '\u2328 0';
+  updateStats();
+
+  document.getElementById('editorArea').classList.remove('hidden');
+  document.getElementById('studyArea').classList.remove('show');
+  document.getElementById('resultOverlay').classList.remove('show');
+  showEditorButtons();
+  renderSidebar();
+
+  setTimeout(()=>{ userCM.refresh(); originalCM.refresh(); userCM.focus(); }, 50);
+}
+
+// ── Comment Toggle ──
+function toggleComments() {
+  showComments = !showComments;
+  const btn = document.getElementById('commentToggle');
+  btn.classList.toggle('on', showComments);
+  const ex = exercises[currentIdx];
+  originalCM.setValue(showComments ? ex.code : stripComments(ex.code));
+}
+
+function stripComments(code) {
+  const lines = code.split('\n');
+  const result = [];
+  let inDocstring = false;
+  let docQuote = '';
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    if (inDocstring) {
+      if (trimmed.includes(docQuote)) { inDocstring = false; }
+      continue;
+    }
+    if (trimmed.startsWith('"""') || trimmed.startsWith("'''")) {
+      docQuote = trimmed.slice(0,3);
+      // single-line docstring
+      if (trimmed.slice(3).includes(docQuote)) { continue; }
+      inDocstring = true;
+      continue;
+    }
+    if (trimmed.startsWith('#')) { continue; }
+    // inline comment removal
+    result.push(line.replace(/\s+#[^"']*$/, ''));
+  }
+  // Remove excessive blank lines
+  return result.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// ── Input Tracking ──
+function onInput() {
+  if (!startTime) {
+    startTime = Date.now();
+    timerInterval = setInterval(updateTimer, 1000);
+  }
+  updateStats();
+}
+
+function updateTimer() {
+  if (!startTime) return;
+  const s = Math.floor((Date.now()-startTime)/1000);
+  document.getElementById('timerDisplay').textContent = `\u23F1 ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+
+function updateStats() {
+  const user = userCM.getValue();
+  const orig = showComments ? exercises[currentIdx].code : stripComments(exercises[currentIdx].code);
+  const pct = orig.length===0 ? 0 : Math.min(100, Math.round(user.length/orig.length*100));
+  document.getElementById('lineCount').textContent = `行: ${user.split('\n').length}`;
+  document.getElementById('charCount').textContent = `文字: ${user.length}`;
+  document.getElementById('matchPercent').textContent = `進捗: ${pct}%`;
+  document.getElementById('keystrokeDisplay').textContent = `\u2328 ${keystrokes}`;
+  document.getElementById('progressFill').style.width = pct+'%';
+  document.getElementById('progressText').textContent = pct+'%';
+}
+
+// ── Check ──
+function checkCode() {
+  const userCode = userCM.getValue().trimEnd();
+  const origCode = (showComments ? exercises[currentIdx].code : stripComments(exercises[currentIdx].code)).trimEnd();
+  const uLines = userCode.split('\n');
+  const oLines = origCode.split('\n');
+  let correct = 0;
+  const max = Math.max(uLines.length, oLines.length);
+  for (let i=0;i<max;i++){
+    if ((uLines[i]||'').trimEnd()===(oLines[i]||'').trimEnd()) correct++;
+  }
+  const accuracy = Math.round(correct/oLines.length*100);
+
+  phase = 2; updatePhase();
+  const ov = document.getElementById('resultOverlay');
+  ov.classList.add('show');
+
+  if (accuracy >= 95) {
+    document.getElementById('resultIcon').textContent = '\uD83C\uDF89';
+    document.getElementById('resultTitle').textContent = '\u7D20\u6674\u3089\u3057\u3044\uFF01';
+    document.getElementById('resultDetail').textContent = `${oLines.length}\u884C\u4E2D ${correct}\u884C\u5B8C\u5168\u4E00\u81F4\u3002\u7D9A\u3051\u3066\u300C\u7406\u89E3\u30FB\u5B9A\u7740\u300D\u3067\u30B3\u30FC\u30C9\u306E\u610F\u5473\u3092\u6DF1\u304F\u7406\u89E3\u3057\u307E\u3057\u3087\u3046\u3002`;
+  } else if (accuracy >= 70) {
+    document.getElementById('resultIcon').textContent = '\uD83D\uDCAA';
+    document.getElementById('resultTitle').textContent = '\u60DC\u3057\u3044\uFF01\u3082\u3046\u5C11\u3057\uFF01';
+    document.getElementById('resultDetail').textContent = `${oLines.length}\u884C\u4E2D ${correct}\u884C\u4E00\u81F4\u3002\u5DEE\u5206\u3092\u78BA\u8A8D\u3057\u3066\u518D\u30C1\u30E3\u30EC\u30F3\u30B8\u3059\u308B\u304B\u3001\u7406\u89E3\u30D5\u30A7\u30FC\u30BA\u3078\u9032\u307F\u307E\u3057\u3087\u3046\u3002`;
+  } else {
+    document.getElementById('resultIcon').textContent = '\uD83D\uDCDD';
+    document.getElementById('resultTitle').textContent = '\u3082\u3046\u5C11\u3057\u7D9A\u3051\u3066\u307F\u307E\u3057\u3087\u3046';
+    document.getElementById('resultDetail').textContent = `${oLines.length}\u884C\u4E2D ${correct}\u884C\u4E00\u81F4\u3002\u304A\u624B\u672C\u3092\u3088\u304F\u898B\u3066\u518D\u30C8\u30E9\u30A4\u3002`;
+  }
+  document.getElementById('resultAccuracy').textContent = accuracy+'%';
+}
+
+function closeResult() {
+  document.getElementById('resultOverlay').classList.remove('show');
+  phase = 1; updatePhase();
+  userCM.focus();
+}
+
+// ── Study Mode ──
+function goToStudy() {
+  phase = 3; updatePhase();
+  document.getElementById('editorArea').classList.add('hidden');
+  document.getElementById('studyArea').classList.add('show');
+  document.getElementById('resultOverlay').classList.remove('show');
+  showStudyButtons();
+
+  const ex = exercises[currentIdx];
+  studyCM.setValue(ex.code);
+  setTimeout(()=>studyCM.refresh(), 50);
+  renderStudyQuestions(ex);
+
+  completed.add(currentIdx);
+  renderSidebar();
+}
+
+function renderStudyQuestions(ex) {
+  const container = document.getElementById('studyContent');
+  // Restore saved answers
+  if (!userAnswers[ex.id]) userAnswers[ex.id] = {};
+
+  container.innerHTML = ex.questions.map((q, i) => {
+    const saved = userAnswers[ex.id][i] || '';
+    return `<div class="study-question" id="sq-${i}">
+      <div class="sq-header">
+        <span class="sq-num">${i+1}</span>
+        <span>${q.q}</span>
+      </div>
+      <div class="sq-body">
+        <textarea class="sq-input" id="sq-input-${i}" placeholder="自分の言葉で説明してみよう..."
+          oninput="onAnswerInput(${i})">${saved}</textarea>
+        <div class="sq-actions">
+          <button class="btn btn-primary" onclick="revealAnswer(${i})">&#128270; 答え合わせ</button>
+          <span class="sq-status" id="sq-status-${i}"></span>
+        </div>
+        <div class="sq-answer" id="sq-answer-${i}">
+          <div class="sq-answer-label">模範回答</div>
+          <div>${formatAnswer(q.answer)}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  updateStudyProgress();
+}
+
+function formatAnswer(text) {
+  return text.replace(/\\n/g, '<br>').replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function onAnswerInput(i) {
+  const ex = exercises[currentIdx];
+  const val = document.getElementById(`sq-input-${i}`).value;
+  if (!userAnswers[ex.id]) userAnswers[ex.id] = {};
+  userAnswers[ex.id][i] = val;
+}
+
+function revealAnswer(i) {
+  const answerEl = document.getElementById(`sq-answer-${i}`);
+  const statusEl = document.getElementById(`sq-status-${i}`);
+  const input = document.getElementById(`sq-input-${i}`).value.trim();
+
+  answerEl.classList.add('show');
+
+  if (input.length > 0) {
+    statusEl.textContent = '回答済み';
+    statusEl.className = 'sq-status answered';
+  } else {
+    statusEl.textContent = 'スキップ';
+    statusEl.className = 'sq-status skipped';
+  }
+
+  updateStudyProgress();
+}
+
+function updateStudyProgress() {
+  const ex = exercises[currentIdx];
+  const total = ex.questions.length;
+  let answered = 0;
+  for (let i = 0; i < total; i++) {
+    const el = document.getElementById(`sq-answer-${i}`);
+    if (el && el.classList.contains('show')) answered++;
+  }
+  document.getElementById('studyProgressText').textContent = `${answered} / ${total} 回答済み`;
+  document.getElementById('studyProgressFill').style.width = (total>0?Math.round(answered/total*100):0)+'%';
+}
+
+// ── Navigation ──
+function backToEditor() {
+  phase = 1; updatePhase();
+  document.getElementById('editorArea').classList.remove('hidden');
+  document.getElementById('studyArea').classList.remove('show');
+  showEditorButtons();
+  setTimeout(()=>{ userCM.refresh(); originalCM.refresh(); }, 50);
+}
+
+function nextExercise() {
+  // Find next in filtered list or just go to next
+  let next = (currentIdx + 1) % exercises.length;
+  currentIdx = next;
+  loadExercise(next);
+}
+
+// ── Hint ──
+function showHint() {
+  const origCode = showComments ? exercises[currentIdx].code : stripComments(exercises[currentIdx].code);
+  const oLines = origCode.split('\n');
+  const uLines = userCM.getValue().split('\n');
+  for (let i=0;i<oLines.length;i++){
+    if ((uLines[i]||'').trimEnd()!==oLines[i].trimEnd()){
+      const hint = oLines[i].substring(0,Math.min(25,oLines[i].length));
+      const more = oLines[i].length>25?'...':'';
+      alert(`\u884C ${i+1} \u304C\u9055\u3044\u307E\u3059\u3002\n\u6B63\u89E3\u306E\u5148\u982D: "${hint}${more}"`);
+      userCM.setCursor(i,0);
+      userCM.focus();
+      return;
+    }
+  }
+  alert('\u5168\u884C\u4E00\u81F4\u3057\u3066\u3044\u307E\u3059\uFF01');
+}
+
+function resetExercise() {
+  userCM.setValue('');
+  keystrokes=0;
+  if(timerInterval)clearInterval(timerInterval);
+  startTime=null;timerInterval=null;
+  document.getElementById('timerDisplay').textContent='\u23F1 00:00';
+  updateStats();
+  userCM.focus();
+}
+
+// ── UI Helpers ──
+function showEditorButtons() {
+  document.getElementById('checkBtn').style.display='';
+  document.getElementById('hintBtn').style.display='';
+  document.getElementById('resetBtn').style.display='';
+  document.getElementById('backBtn').style.display='none';
+  document.getElementById('nextBtn').style.display='none';
+}
+function showStudyButtons() {
+  document.getElementById('checkBtn').style.display='none';
+  document.getElementById('hintBtn').style.display='none';
+  document.getElementById('resetBtn').style.display='none';
+  document.getElementById('backBtn').style.display='';
+  document.getElementById('nextBtn').style.display='';
+}
+
+function updatePhase() {
+  ['phase1','phase2','phase3'].forEach((id,i)=>{
+    const el=document.getElementById(id);
+    el.classList.remove('active','done');
+    if(i+1<phase)el.classList.add('done');
+    else if(i+1===phase)el.classList.add('active');
+  });
+}
+
+// ── Start ──
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
